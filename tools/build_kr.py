@@ -20,6 +20,7 @@ import glob
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -83,8 +84,45 @@ def load_trans(paths):
         scene = doc['scene']
         for k, v in doc['entries'].items():
             if any(v['ko']):
-                out.setdefault(scene, {})[int(k)] = v['ko']
+                out.setdefault(scene, {})[int(k)] = [strip_punct_space(x) for x in v['ko']]
     return out
+
+
+PUNCT_SP = re.compile('([,.!?;:…~！？、。])[ \u3000]+(?=\\S)')
+
+
+def strip_punct_space(t):
+    """★전프로젝트 규칙: 문장부호 뒤 공백은 빌더에서 지운다(2026-12-16 하스피 «부호 뒤 공백 지우고»).
+    한글이 든 줄만 — 영어 그대로인 줄(스태프 롤 등)은 건드리지 않는다."""
+    if not t or not any(is_hangul(c) for c in t):
+        return t
+    return PUNCT_SP.sub(r'\1', t)
+
+
+# --- 실행 파일: 언어 조회(XGetLanguage 0x42C91F)를 «항상 일본어(2)»로 (2026-12-16 하스피 «에뮬 설정과 상관없이 한글»)
+#     한글은 일본어 칸에 얹었으므로 본체 언어가 일본어가 아니면 영어가 나왔다. .text 구역 검사값(SHA-1)도 갱신.
+XBE_LANG_VA, XBE_LANG_OLD, XBE_LANG_NEW = 0x42C91F, bytes.fromhex('558bec51516a'), bytes.fromhex('b802000000c3')
+
+
+def patch_xbe():
+    import hashlib, struct
+    path = os.path.join(project.game_dir(), 'default.xbe')
+    d = bytearray(open(backup(path), 'rb').read())
+    base = struct.unpack_from('<I', d, 0x104)[0]; n = struct.unpack_from('<I', d, 0x11C)[0]
+    sh = struct.unpack_from('<I', d, 0x120)[0] - base
+    for i in range(n):
+        h = sh + 56 * i
+        fl, va, vs, ra, rs = struct.unpack_from('<5I', d, h)
+        if va <= XBE_LANG_VA < va + rs:
+            assert hashlib.sha1(struct.pack('<I', rs) + bytes(d[ra:ra + rs])).digest() == bytes(d[h + 0x24:h + 0x38]), '원래 검사값 불일치'
+            o = ra + XBE_LANG_VA - va
+            assert bytes(d[o:o + 6]) == XBE_LANG_OLD, bytes(d[o:o + 6]).hex()
+            d[o:o + 6] = XBE_LANG_NEW
+            d[h + 0x24:h + 0x38] = hashlib.sha1(struct.pack('<I', rs) + bytes(d[ra:ra + rs])).digest()
+            open(path, 'wb').write(bytes(d))
+            print('default.xbe: 언어 고정(일본어) @%#x · 구역 %d 검사값 갱신' % (o, i))
+            return
+    raise SystemExit('언어 조회 자리를 못 찾음')
 
 
 def trans_paths():
@@ -248,6 +286,7 @@ def main(argv):
     print('텍스트 %d씬 / 번역 적용 엔트리 %d개 / 크기초과로 되돌림 %d개'
           % (total, n_seg, n_drop))
 
+    patch_xbe()
     if '--iso' in argv:
         build_iso()
 
@@ -272,7 +311,7 @@ def build_iso():
     """★extract-xiso 는 대상 파일이 이미 있으면 조용히 실패한다.
     지우지 않으면 **낡은 ISO 가 남아 성공으로 오인**된다 (한 번 당했다)."""
     cfg = project.local()
-    out = os.path.join(project.out_dir(), 'Conker LR KR.iso')
+    out = os.path.join(project.out_dir(), 'Conker - Live & Reloaded (K).xiso')   # F: 설치 이름 그대로 덮어쓰기
     if os.path.exists(out):
         os.remove(out)
     print('ISO 빌드: %s' % out)

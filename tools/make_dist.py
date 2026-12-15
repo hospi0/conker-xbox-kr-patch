@@ -154,9 +154,6 @@ if !NG! EQU 0 (
     echo.
     echo    이제 extract-xiso 로 다시 ISO 를 만드세요.
     echo       extract-xiso.exe -c "게임폴더" "Conker LR KR.iso"
-    echo.
-    echo    [중요] 게임 실행 시 Xbox 본체 언어를 일본어로 설정해야
-    echo           한글이 표시됩니다.
 ) else (
     echo    성공 !OK! / 실패 !NG! / 전체 !TOT!
     echo    xdelta3 가 맞는지 확인하고 원본부터 다시 진행해 주세요.
@@ -172,7 +169,7 @@ pause
 exit /b 1
 '''
 
-README = """Conker: Live and Reloaded  한글 패치
+README = """Conker: Live and Reloaded  한글 패치 v0.9
 ======================================
 
 ■ 준비물
@@ -201,14 +198,19 @@ README = """Conker: Live and Reloaded  한글 패치
   4) 다시 ISO 로 묶는다
        extract-xiso.exe -c "게임폴더" "Conker LR KR.iso"
 
-■ 반드시 확인
-  ★ 게임 실행 시 Xbox 본체 언어를 [일본어] 로 설정해야 한글이 나옵니다.
-    (한국어 슬롯이 없어서 일본어 슬롯에 얹는 방식입니다)
+■ 언어 설정
+  본체·에뮬레이터 언어와 상관없이 한글이 나옵니다.
+  (한글은 일본어 칸에 얹었고, 실행 파일이 언제나 일본어를 고르도록 고쳤습니다)
+
+■ v0.9 바뀐 점
+  - 본체 언어 설정 없이 한글 표시 (default.xbe 수정)
+  - 이름 표기를 N64판과 통일: 컨커 / 테디즈 / 그렉 / 표범 왕
+  - 문장부호 뒤 공백 정리, 장음 기호 등 번역 점검 수정
 
 ■ 주의
   - 패치는 원본에 한 번만 적용됩니다. 이미 적용한 폴더에 또 실행하면
     실패합니다. 그럴 땐 원본 ISO 를 다시 푸세요.
-  - 패치는 텍스트와 폰트 파일만 건드립니다. 파일 크기는 원본과 같습니다.
+  - 패치는 텍스트·폰트 파일과 default.xbe 만 건드립니다. 파일 크기는 원본과 같습니다.
 """
 
 
