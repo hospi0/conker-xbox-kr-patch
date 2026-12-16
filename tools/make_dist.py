@@ -10,14 +10,19 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 
 VER = 'v0.9'
 XDELTA = r'C:\claude\utils\xdelta.exe'
-SRC = r'D:\hospi\My Documents\한글패치\xbox\xbox\Conker - Live & Reloaded (Japan, Korea) (En,Ja,Fr,De,Es,It).xiso'   # 원본(읽기만)
+SRC = r'D:\hospi\My Documents\한글패치\xbox\xbox\Conker - Live & Reloaded (Japan, Korea) (En,Ja,Fr,De,Es,It).xiso'   # 원본(읽기만) 76FA7CAB…
+SRC2 = r'D:\hospi\games\Downloads\conker-xbox_KR_v0.9\Conker - Live & Reloaded (Japan, Korea) (En,Ja,Fr,De,Es,It).xiso'   # ★같은 게임을 다르게 묶은 xiso 27B477AF…(파일 881개 내용 같음, 배치만 다름) — 12-16 하스피 «xdelta 두 개 넣고»
 OUT = r'F:\hospi\roms\xbox roms\Conker - Live & Reloaded (K).xiso'                                                    # 빌드 결과 = 설치본
 NAME = 'conker-xbox_KR_' + VER
+KEEP = os.path.join(ROOT, 'dist', '_keep')
 TITLE = 'Conker: Live & Reloaded (Xbox 일본·한국판) 한글 패치 ' + VER
 
 README = """{src} 에 패치하시면 됩니다.
 
 원본md5 : {o}
+패치md5 : {d}
+
+원본md5 : {o2}
 패치md5 : {d}
 
 입니다
@@ -31,8 +36,12 @@ README = """{src} 에 패치하시면 됩니다.
   1) 원본 xiso 파일을 이 폴더에 복사
   2) 한글패치_적용.bat 실행 → 이름 끝에 [KR] 이 붙은 파일이 만들어집니다
 
-  직접 적용:
-    xdelta.exe -d -s "원본 xiso" "{name}.xdelta" "결과 파일"
+  원본md5 가 위 둘 중 하나면 됩니다(둘째는 같은 게임을 다른 방식으로 묶은 xiso - 안의 파일 881개는 같고 배치만 다릅니다).
+  한글패치_적용.bat 은 두 xdelta 를 차례로 시도해 맞는 쪽으로 만듭니다.
+
+  직접 적용(원본md5 에 맞는 xdelta 를 고르세요):
+    xdelta.exe -d -s "원본 xiso" "{p1}" "결과 파일"   ← 원본md5 {o8}
+    xdelta.exe -d -s "원본 xiso" "{p2}" "결과 파일"   ← 원본md5 {o28}
   (Delta Patcher 같은 xdelta3 GUI 도구로 적용해도 됩니다. 원본이 다르면 xdelta 가 적용을 거부합니다.)
 
 
@@ -59,16 +68,25 @@ BAT = r"""@echo off
 chcp 949 >nul
 set "XD=%~dp0xdelta.exe"
 set OK=0
+set FOUND=0
 if exist "%~dp0{src}" (
-  "%XD%" -d -f -s "%~dp0{src}" "%~dp0{patch}" "%~dp0{kout}"
+  set FOUND=1
+  "%XD%" -d -f -s "%~dp0{src}" "%~dp0{patch}" "%~dp0{kout}" 2>nul
   if errorlevel 1 (
-    echo   [오류] 패치 실패 - 원본이 다를 수 있습니다 - readme 의 원본md5 확인.
+    "%XD%" -d -f -s "%~dp0{src}" "%~dp0{patch2}" "%~dp0{kout}" 2>nul
+    if errorlevel 1 (
+      if exist "%~dp0{kout}" del "%~dp0{kout}"
+      echo   [오류] 패치 실패 - 원본이 다를 수 있습니다 - readme 의 원본md5 확인.
+    ) else (
+      echo   완료: "{kout}"
+      set OK=1
+    )
   ) else (
     echo   완료: "{kout}"
     set OK=1
   )
 )
-if "%OK%"=="0" echo   [오류] 원본 xiso 파일을 이 폴더에 넣어 주세요 - readme 참고.
+if "%FOUND%"=="0" echo   [오류] 원본 xiso 파일을 이 폴더에 넣어 주세요 - readme 참고.
 pause
 """
 
@@ -83,22 +101,25 @@ def md5(p):
 def main():
     sys.stdout.reconfigure(encoding='utf-8')
     d = os.path.join(ROOT, 'dist', NAME)
+    if '--readme' in sys.argv and os.path.isdir(d): shutil.rmtree(KEEP, ignore_errors=True); shutil.copytree(d, KEEP)     # --readme: 만든 xdelta 는 그대로 쓰고 readme·bat·zip 만 다시(적용 md5 검산은 다시 함)
     if os.path.isdir(d): shutil.rmtree(d)
     os.makedirs(d)
-    src = os.path.basename(SRC); patch = NAME + '.xdelta'; pp = os.path.join(d, patch)
-    subprocess.run([XDELTA, '-e', '-9', '-B', '1073741824', '-f', '-s', SRC, OUT, pp], check=True)
-    chk = os.path.join(os.environ.get('TEMP', d), '_conker_check.xiso')
-    subprocess.run([XDELTA, '-d', '-f', '-s', SRC, pp, chk], check=True)
-    o, want, got = md5(SRC), md5(OUT), md5(chk)
-    os.remove(chk)
-    assert got == want, ('패치 적용 결과가 설치본과 다름', got, want)
-    print('원본md5 %s → 패치md5 %s · %s %d B' % (o, want, patch, os.path.getsize(pp)), flush=True)
+    src = os.path.basename(SRC); assert os.path.basename(SRC2) == src; want = md5(OUT); pats = []
+    for S_, B_ in ((SRC, '1073741824'), (SRC2, '2147483648')):              # 둘째는 배치가 통째로 달라 비교 범위 최대
+        o = md5(S_); patch = '%s_%s.xdelta' % (NAME, o[:8]); pp = os.path.join(d, patch)
+        if not ('--readme' in sys.argv and os.path.exists(os.path.join(KEEP, patch))): subprocess.run([XDELTA, '-e', '-9', '-B', B_, '-f', '-s', S_, OUT, pp], check=True)
+        else: shutil.copy2(os.path.join(KEEP, patch), pp)
+        chk = os.path.join(os.environ.get('TEMP', d), '_conker_check.xiso')
+        subprocess.run([XDELTA, '-d', '-f', '-s', S_, pp, chk], check=True); got = md5(chk); os.remove(chk)
+        assert got == want, ('패치 적용 결과가 설치본과 다름', S_, got, want)
+        print('원본md5 %s → 패치md5 %s · %s %d B' % (o, want, patch, os.path.getsize(pp)), flush=True); pats.append((o, patch, pp))
+    (o, patch, pp), (o2, patch2, pp2) = pats
     shutil.copy2(XDELTA, os.path.join(d, 'xdelta.exe'))
-    readme = README.format(src=src, o=o, d=want, title=TITLE, line='=' * 60, name=NAME)
-    assert ('패치md5 : ' + want) in readme and md5(pp) not in readme
+    readme = README.format(src=src, o=o, o2=o2, d=want, title=TITLE, line='=' * 60, name=NAME, p1=patch, p2=patch2, o8=o[:8], o28=o2[:8])
+    assert ('패치md5 : ' + want) in readme and md5(pp) not in readme and md5(pp2) not in readme
     open(os.path.join(d, 'readme.txt'), 'wb').write(readme.replace('\n', '\r\n').encode('cp949'))
     kout = src[:-5] + ' [KR].xiso'
-    open(os.path.join(d, '한글패치_적용.bat'), 'wb').write(BAT.format(src=src, patch=patch, kout=kout).replace('\n', '\r\n').encode('cp949'))
+    open(os.path.join(d, '한글패치_적용.bat'), 'wb').write(BAT.format(src=src, patch=patch, patch2=patch2, kout=kout).replace('\n', '\r\n').encode('cp949'))
     z = os.path.join(ROOT, 'dist', NAME + '.zip')
     with zipfile.ZipFile(z, 'w', zipfile.ZIP_DEFLATED) as zf:
         for f in sorted(os.listdir(d)): zf.write(os.path.join(d, f), NAME + '/' + f)
